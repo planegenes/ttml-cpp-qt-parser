@@ -53,7 +53,10 @@ public:
 
     [[nodiscard]] QString toTXT() const;
 
-    [[nodiscard]] QString toASS(const QString& role = "orig", LyricTime parent_begin = {-1}, LyricTime parent_end = {-1}) const;
+    // extra_actor：追加到 ASS 的 Actor 字段（第 5 个字段）
+    //   逐字翻译行用它传 "x-lang:zh x-replace"，与本行的 x-bg / x-duet 并列。
+    [[nodiscard]] QString toASS(const QString& role = "orig", LyricTime parent_begin = {-1}, LyricTime parent_end = {-1},
+                                const QString& extra_actor = QString()) const;
 
     [[nodiscard]] std::pair<QString, QStringList> toLRC(const QString &extra);
 

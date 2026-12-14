@@ -5,7 +5,8 @@
 #include "lyricline.hpp"
 #include "lyricsyl.hpp"
 
-QString LyricLine::toASS(const QString& role, LyricTime parent_begin, LyricTime parent_end) const {
+QString LyricLine::toASS(const QString& role, LyricTime parent_begin, LyricTime parent_end,
+                         const QString& extra_actor) const {
     QStringList line{};
 
     const LyricTime line_begin = parent_begin == -1 ? this->getInnerBegin() : parent_begin;
@@ -14,10 +15,17 @@ QString LyricLine::toASS(const QString& role, LyricTime parent_begin, LyricTime 
     line.push_back(line_begin.toString(2, true, true));
     line.push_back(line_end.toString(2, true, true));
     line.push_back(role);
-    line.push_back(QString(R"(%1 %2)")
-        .arg(this->_is_bg ? R"(x-bg)" : "")
-        .arg(this->_is_duet ? R"(x-duet)" : "")
-        .trimmed());
+
+    // Actor 字段：只把非空项拼起来，避免某段为空时留下双空格
+    QStringList actor_parts{};
+    if (this->_is_bg)
+        actor_parts.push_back(QStringLiteral("x-bg"));
+    if (this->_is_duet)
+        actor_parts.push_back(QStringLiteral("x-duet"));
+    if (not extra_actor.isEmpty())
+        actor_parts.push_back(extra_actor);
+    line.push_back(actor_parts.join(QLatin1Char(' ')));
+
     line.push_back(R"(0,0,0,karaoke)");
 
     QStringList text{};
@@ -73,7 +81,10 @@ QString LyricLine::toASS(const QString& role, LyricTime parent_begin, LyricTime 
                         .arg(trans_pair->first));
                 }
             } elif (const auto trans_line = std::get_if<LyricLine>(ptr)) {
-                ass.push_back(trans_line->toASS("ts", line_begin, line_end));
+                // 逐字翻译：Actor 里补上语言，并用 x-replace 标记这是逐字替换的译文，
+                // 与整行文本形态的翻译行（Actor 只有 x-lang）区分开
+                ass.push_back(trans_line->toASS("ts", line_begin, line_end,
+                                                QStringLiteral("x-lang:%1 x-replace").arg(lang)));
             }
         }
     }
