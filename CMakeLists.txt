@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 
 # 定义 lyric 库的版本号
+# 版号规则：Major = 重写等重大改动，Minor = 新功能，Patch = 缺陷修复
 project(LyricParser
     VERSION 1.6.1
     LANGUAGES CXX
