@@ -32,10 +32,15 @@ QString LyricObject::toKRC(const QString &ts_lang, const QString &roma_lang) {
 
     for (auto &orig_line: this->_line_s) text.push_back(orig_line.toKRC());
 
-    return this->getLRCHead()
+    // getLRCHead() 内部是 text.join("\n")，末尾没有换行；这里补上，
+    // 否则最后一个 [al:…] 会与 [id:$00000000] 粘在同一行。
+    // 无 meta 时 head 为空，不能无条件追加换行（会多出一个空行）。
+    const auto head = this->getLRCHead();
+
+    return (head.isEmpty() ? QString() : head + "\n")
            + "[id:$00000000]\n"
            + "[sign:]\n"
-           + "[qq:00000000\n]"
+           + "[qq:00000000]\n" // 原先写成 "[qq:00000000\n]"，会把标签劈成两行
            + "[offset:0]\n"
            + QString("[by:%1]\n").arg(creator)
            + QString("[total:%1]\n").arg(static_cast<int64_t>(this->getDur()))
