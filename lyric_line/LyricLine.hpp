@@ -38,6 +38,7 @@ public:
     using LyricTrans = lyric::utils::LyricTrans;
 
     friend LyricLine lyric::utils::normalizeBrackets(LyricLine &line);
+    friend struct LyricObjectParser;
 
     void setKey(const QString &key);
 

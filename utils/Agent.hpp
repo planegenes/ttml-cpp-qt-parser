@@ -67,6 +67,8 @@ namespace lyric::utils {
 
         [[nodiscard]] static std::pair<Agent, Status> fromTTML(const QDomElement &xml);
 
+        [[nodiscard]] static Agent create(AgentType type, const QString &id);
+
         [[nodiscard]] QString toTTML();
 
     private:

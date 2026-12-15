@@ -49,6 +49,13 @@ namespace lyric::utils {
         return this->_names;
     }
 
+    Agent Agent::create(const AgentType type, const QString &id) {
+        Agent agent;
+        agent._type = type;
+        agent._id = id;
+        return agent;
+    }
+
     std::pair<Agent, Status> Agent::fromTTML(const QDomElement &xml) {
         const auto el = xml.toElement();
 

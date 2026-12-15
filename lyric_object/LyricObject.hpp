@@ -39,6 +39,21 @@ public:
 
     [[nodiscard]] static std::pair<LyricObject, Status> fromTTML(const QString &ttml);
 
+    /**
+     * @brief 从其它歌词格式解析（导出的逆向）
+     * @param lys / qrc / yrc / krc 对应格式的文本（KRC 需先解密）
+     * @param trans 可选的翻译副文件内容（LRC 或 QRC 风格，自动识别）
+     * @param roma 可选的音译副文件内容
+     */
+    [[nodiscard]] static std::pair<LyricObject, Status> fromLYS(const QString &lys, const QString &trans = {});
+
+    [[nodiscard]] static std::pair<LyricObject, Status> fromQRC(const QString &qrc, const QString &trans = {},
+                                                                const QString &roma = {});
+
+    [[nodiscard]] static std::pair<LyricObject, Status> fromYRC(const QString &yrc, const QString &trans = {});
+
+    [[nodiscard]] static std::pair<LyricObject, Status> fromKRC(const QString &krc);
+
     [[nodiscard]] QString toTTML();
 
     [[nodiscard]] QString toAMLL();
@@ -129,6 +144,8 @@ public:
     void removeRuby();
 
 private:
+    friend struct LyricObjectParser;
+
     QString getAssHeader();
 
     struct LyricMeta {
@@ -138,7 +155,7 @@ private:
     };
 
     struct LyricPart {
-        uint8_t count{};
+        int count{};
         QString song_part{};
     };
 
