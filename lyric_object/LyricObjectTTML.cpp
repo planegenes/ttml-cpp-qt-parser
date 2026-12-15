@@ -4,8 +4,10 @@
 
 #include "LyricObject.hpp"
 #include "LyricLine.hpp"
+#include "LyricSyl.hpp"
 
 #include <ranges>
+#include <algorithm>
 
 #include <QString>
 #include <QDomDocument>
@@ -417,4 +419,159 @@ QString LyricObject::toTTML() {
         .arg(line_text)
         .replace(reg, " ")
         .trimmed();
+}
+
+// ---------------------------------------------------------------------------
+// 繁简转换的优先路径：TTML 里已有目标文字的翻译时，与原文互换
+//   · 逐字翻译（type="replacement"）：按时间戳逐个音节互换文本
+//   · 逐行翻译（type="subtitle"）：按字符顺序，非标点非空格的字符一一互换
+//   · 同时交换 <tt> 与 translation 的 xml:lang
+// 找不到对应翻译时返回 false，由调用方回退到 OpenCC。
+// ---------------------------------------------------------------------------
+bool LyricObject::convertByTranslation(const bool to_traditional) {
+    const auto is_trad_lang = [](const QString &lang) {
+        const auto l = lang.toLower();
+        return l.contains(QStringLiteral("hant")) or l.endsWith(QStringLiteral("-tw"))
+               or l.endsWith(QStringLiteral("-hk")) or l.endsWith(QStringLiteral("-mo"));
+    };
+    const auto is_simp_lang = [](const QString &lang) {
+        const auto l = lang.toLower();
+        return l.contains(QStringLiteral("hans")) or l.endsWith(QStringLiteral("-cn"))
+               or l.endsWith(QStringLiteral("-sg")) or l.endsWith(QStringLiteral("-my"));
+    };
+
+    // 非空格、非标点、非符号的字符才参与互换
+    const auto is_significant = [](const QChar c) {
+        return not c.isSpace() and not c.isPunct() and not c.isSymbol();
+    };
+
+    const auto swap_chars = [&](QString &a, QString &b) {
+        QList<qsizetype> ia{};
+        QList<qsizetype> ib{};
+        for (qsizetype i = 0; i < a.size(); ++i) {
+            if (is_significant(a.at(i))) ia.push_back(i);
+        }
+        for (qsizetype i = 0; i < b.size(); ++i) {
+            if (is_significant(b.at(i))) ib.push_back(i);
+        }
+        const auto n = std::min(ia.size(), ib.size());
+        a.data();
+        b.data();
+        for (qsizetype k = 0; k < n; ++k) {
+            const auto ca = a.at(ia[k]);
+            a.data()[ia[k]] = b.at(ib[k]);
+            b.data()[ib[k]] = ca;
+        }
+    };
+
+    const auto write_line_text = [](LyricLine &line, const QString &text) {
+        qsizetype pos = 0;
+        for (auto &syl : line._syl_s) {
+            const auto len = syl->getText().size();
+            syl->setText(text.mid(pos, len));
+            pos += len;
+        }
+    };
+
+    const auto swap_pair_one = [&](LyricLine &line, std::pair<QString, std::shared_ptr<QString>> &pair) {
+        auto orig = line.toTXT();
+        auto trans = pair.first;
+        swap_chars(orig, trans);
+        write_line_text(line, orig);
+        pair.first = trans;
+    };
+
+    const auto swap_word_one = [&](LyricLine &line, LyricLine &trans) {
+        QList<std::pair<LyricSyl *, LyricSyl *>> pairs{};
+        for (auto &tsyl : trans._syl_s) {
+            if (auto orig = tsyl->getOrig()) pairs.push_back({orig.get(), tsyl.get()});
+        }
+        if (pairs.isEmpty()) {
+            for (auto &tsyl : trans._syl_s) {
+                if (tsyl->getIsText()) continue;
+                for (auto &os : line._syl_s) {
+                    if (os->getBegin() == tsyl->getBegin() and os->getEnd() == tsyl->getEnd()) {
+                        pairs.push_back({os.get(), tsyl.get()});
+                        break;
+                    }
+                }
+            }
+        }
+        if (pairs.isEmpty()) {
+            // 没有逐字时间（例如 type="replacement" 但内容是整行文本）→ 按字符顺序互换
+            auto orig = line.toTXT();
+            auto text = trans.toTXT();
+            swap_chars(orig, text);
+            write_line_text(line, orig);
+            write_line_text(trans, text);
+            return;
+        }
+        for (auto &[o, t] : pairs) {
+            const auto tmp = o->getText();
+            o->setText(t->getText());
+            t->setText(tmp);
+        }
+    };
+
+    // 找目标文字的翻译语言
+    QString target_lang{};
+    for (const auto &key : this->_translation_s.keys()) {
+        const auto &lang = key.first;
+        if (target_lang.isEmpty() and (to_traditional ? is_trad_lang(lang) : is_simp_lang(lang))) {
+            target_lang = lang;
+        }
+    }
+    if (target_lang.isEmpty()) return false;
+
+    const bool has_word = this->_translation_s.contains({target_lang, true});
+    const bool has_line = this->_translation_s.contains({target_lang, false});
+    if (not has_word and not has_line) return false;
+
+    for (auto &line : this->_line_s) {
+        const auto it = line._translation.find(target_lang);
+        if (it == line._translation.end()) continue;
+
+        if (auto *tline = std::get_if<LyricLine>(it->second.get())) {
+            swap_word_one(line, *tline);
+            if (line._bg_line and tline->_bg_line) swap_word_one(*line._bg_line, *tline->_bg_line);
+        } elif (auto *pair = std::get_if<std::pair<QString, std::shared_ptr<QString>>>(it->second.get())) {
+            swap_pair_one(line, *pair);
+            if (line._bg_line and pair->second) {
+                auto bg_orig = line._bg_line->toTXT();
+                auto bg_trans = *pair->second;
+                swap_chars(bg_orig, bg_trans);
+                write_line_text(*line._bg_line, bg_orig);
+                *pair->second = bg_trans;
+            }
+        } elif (auto *text = std::get_if<QString>(it->second.get())) {
+            auto orig = line.toTXT();
+            auto trans = *text;
+            swap_chars(orig, trans);
+            write_line_text(line, orig);
+            *text = trans;
+        }
+    }
+
+    // 交换 <tt> 的语言和翻译的语言
+    auto root_lang = this->_lang;
+    if (root_lang.isEmpty()) root_lang = to_traditional ? QStringLiteral("zh-Hans") : QStringLiteral("zh-Hant");
+    this->_lang = target_lang;
+
+    const auto rename = [&](const bool is_word) {
+        const std::pair<QString, bool> from{target_lang, is_word};
+        if (not this->_translation_s.contains(from)) return;
+        auto data = this->_translation_s.take(from);
+        this->_translation_s[{root_lang, is_word}] = data;
+    };
+    rename(true);
+    rename(false);
+
+    for (auto &line : this->_line_s) {
+        const auto it = line._translation.find(target_lang);
+        if (it == line._translation.end()) continue;
+        auto val = it->second;
+        line._translation.erase(it);
+        line._translation[root_lang] = val;
+    }
+    return true;
 }

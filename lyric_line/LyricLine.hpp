@@ -39,6 +39,7 @@ public:
 
     friend LyricLine lyric::utils::normalizeBrackets(LyricLine &line);
     friend struct LyricObjectParser;
+    friend class LyricObject;
 
     void setKey(const QString &key);
 

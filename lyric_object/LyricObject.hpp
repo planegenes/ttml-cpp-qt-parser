@@ -54,6 +54,18 @@ public:
 
     [[nodiscard]] static std::pair<LyricObject, Status> fromKRC(const QString &krc);
 
+    /**
+     * @brief 尝试用 TTML 里现成的简繁翻译与原文互换（繁简转换的优先路径）
+     *
+     * 找到目标文字（繁体 / 简体）的翻译后：
+     *   - 逐字翻译（type="replacement"）：按时间戳逐个音节互换文本
+     *   - 逐行翻译（type="subtitle"）：按字符顺序，非标点非空格的字符一一互换
+     * 并把 <tt> 与 translation 的 xml:lang 互换。
+     * @param to_traditional true = 简转繁（找繁体翻译），false = 繁转简（找简体翻译）
+     * @return 找到对应翻译并完成互换返回 true；未找到返回 false
+     */
+    [[nodiscard]] bool convertByTranslation(bool to_traditional);
+
     [[nodiscard]] QString toTTML();
 
     [[nodiscard]] QString toAMLL();
