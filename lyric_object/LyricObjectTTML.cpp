@@ -428,7 +428,8 @@ QString LyricObject::toTTML() {
 //   · 同时交换 <tt> 与 translation 的 xml:lang
 // 找不到对应翻译时返回 false，由调用方回退到 OpenCC。
 // ---------------------------------------------------------------------------
-bool LyricObject::convertByTranslation(const bool to_traditional) {
+bool LyricObject::convertByTranslation(const bool to_traditional,
+                                         const std::function<QString(const QString &)> &converter) {
     const auto is_trad_lang = [](const QString &lang) {
         const auto l = lang.toLower();
         return l.contains(QStringLiteral("hant")) or l.endsWith(QStringLiteral("-tw"))
@@ -521,7 +522,36 @@ bool LyricObject::convertByTranslation(const bool to_traditional) {
             target_lang = lang;
         }
     }
-    if (target_lang.isEmpty()) return false;
+    if (target_lang.isEmpty()) {
+        if (not converter) return false;
+
+        // 没有现成的简繁翻译：用 converter 生成一份目标文字的逐字翻译，再走下面的互换
+        target_lang = to_traditional ? QStringLiteral("zh-Hant") : QStringLiteral("zh-Hans");
+
+        std::function<LyricLine(const LyricLine &)> make_trans;
+        make_trans = [&](const LyricLine &src) {
+            LyricLine trans;
+            trans._begin = src._begin;
+            trans._end = src._end;
+            trans._is_bg = src._is_bg;
+            for (const auto &syl : src._syl_s) {
+                auto tsyl = std::make_shared<LyricSyl>();
+                tsyl->setText(converter(syl->getText()));
+                tsyl->setBegin(syl->getBegin());
+                tsyl->setEnd(syl->getEnd());
+                tsyl->setIsText(syl->getIsText());
+                trans._syl_s.push_back(tsyl);
+            }
+            if (src._bg_line) trans._bg_line = std::make_shared<LyricLine>(make_trans(*src._bg_line));
+            return trans;
+        };
+
+        for (auto &line : this->_line_s) {
+            auto ptr = std::make_shared<LyricTrans>(make_trans(line));
+            line.appendSubLine(SubType::Translation, target_lang, ptr);
+            this->_translation_s[{target_lang, true}][line.getKey()] = ptr;
+        }
+    }
 
     const bool has_word = this->_translation_s.contains({target_lang, true});
     const bool has_line = this->_translation_s.contains({target_lang, false});
