@@ -63,8 +63,9 @@ public:
      *   - 逐行翻译（type="subtitle"）：按字符顺序，非标点非空格的字符一一互换
      * 并把 <tt> 与 translation 的 xml:lang 互换。
      * @param to_traditional true = 简转繁（找繁体翻译），false = 繁转简（找简体翻译）
-     * @param converter 可选：找不到对应翻译时，用它把原文转成目标文字生成一份逐字翻译，
-     *        再执行同样的互换（由调用方注入 OpenCC 之类的转换函数）；为空则返回 false
+     * @param converter 可选：找不到对应翻译时，用它把原文按「整行」转成目标文字
+     *        （保留词级上下文），再按音节切回，生成一份逐字翻译并执行同样的互换；
+     *        由调用方注入 OpenCC 之类的转换函数，库本身不依赖它；为空则返回 false
      * @return 完成转换返回 true；既没有对应翻译又没有 converter 时返回 false
      */
     [[nodiscard]] bool convertByTranslation(bool to_traditional,

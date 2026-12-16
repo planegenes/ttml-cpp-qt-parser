@@ -466,11 +466,18 @@ bool LyricObject::convertByTranslation(const bool to_traditional,
     };
 
     const auto write_line_text = [](LyricLine &line, const QString &text) {
+        if (line._syl_s.isEmpty()) return;
         qsizetype pos = 0;
-        for (auto &syl : line._syl_s) {
-            const auto len = syl->getText().size();
-            syl->setText(text.mid(pos, len));
-            pos += len;
+        for (qsizetype i = 0; i < line._syl_s.size(); ++i) {
+            auto &syl = line._syl_s[i];
+            if (i + 1 == line._syl_s.size()) {
+                // 最后一个音节收下剩余（转换后长度与原文不一致时的兜底）
+                syl->setText(text.mid(pos));
+            } else {
+                const auto len = syl->getText().size();
+                syl->setText(text.mid(pos, len));
+                pos += len;
+            }
         }
     };
 
@@ -536,12 +543,14 @@ bool LyricObject::convertByTranslation(const bool to_traditional,
             trans._is_bg = src._is_bg;
             for (const auto &syl : src._syl_s) {
                 auto tsyl = std::make_shared<LyricSyl>();
-                tsyl->setText(converter(syl->getText()));
+                tsyl->setText(syl->getText());
                 tsyl->setBegin(syl->getBegin());
                 tsyl->setEnd(syl->getEnd());
                 tsyl->setIsText(syl->getIsText());
                 trans._syl_s.push_back(tsyl);
             }
+            // 整行过一次 converter（保留 OpenCC 的词级上下文），再按音节长度切回
+            write_line_text(trans, converter(src.toTXT()));
             if (src._bg_line) trans._bg_line = std::make_shared<LyricLine>(make_trans(*src._bg_line));
             return trans;
         };
