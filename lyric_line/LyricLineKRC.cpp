@@ -40,21 +40,32 @@ QString LyricLine::getSubKRC(SubType role, const QString &lang) {
             text.push_back(QString(R"("")"));
         }
     } else {
-        if (this->_translation.contains(lang)) {
-            const auto &ptr = this->_translation[lang];
-            if (const auto sub_line = std::get_if<LyricLine>(ptr.get())) {
-                int i = 0;
-                for (const auto &syl: sub_line->_syl_s) {
-                    while (i < this->_syl_s.size() and *this->_syl_s[i] != *syl) {
-                        text.push_back(QString(R"("")"));
-                        ++i;
+        // 音译：按主行音节逐个对齐，对不上的位置填空串
+        const auto it = this->_transliteration.find(lang);
+        if (it == this->_transliteration.end()) {
+            text.push_back(QString(R"("")"));
+        } elif (const auto sub_line = std::get_if<LyricLine>(it->second.get())) {
+            for (const auto &orig_syl : this->_syl_s) {
+                QString content{};
+                for (const auto &syl : sub_line->_syl_s) {
+                    if (const auto orig = syl->getOrig(); orig and orig == orig_syl) {
+                        content = syl->getText();
+                        break;
                     }
-                    text.push_back(QString(R"("%1")").arg(syl->getText()));
-                    ++i;
                 }
-            } elif (const auto sub_pair = std::get_if<std::pair<QString, std::shared_ptr<QString>>>(ptr.get())) {
-                text.push_back(QString(R"("%1")").arg(sub_pair->first));
+                if (content.isEmpty()) {
+                    // 没有 orig 链接的旧数据按起止时间兜底
+                    for (const auto &syl : sub_line->_syl_s) {
+                        if (syl->getBegin() == orig_syl->getBegin() and syl->getEnd() == orig_syl->getEnd()) {
+                            content = syl->getText();
+                            break;
+                        }
+                    }
+                }
+                text.push_back(QString(R"("%1")").arg(content));
             }
+        } elif (const auto sub_pair = std::get_if<std::pair<QString, std::shared_ptr<QString>>>(it->second.get())) {
+            text.push_back(QString(R"("%1")").arg(sub_pair->first));
         } else {
             text.push_back(QString(R"("")"));
         }

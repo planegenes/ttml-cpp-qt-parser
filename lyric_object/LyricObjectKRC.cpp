@@ -16,9 +16,7 @@ QString LyricObject::toKRC(const QString &ts_lang, const QString &roma_lang) {
     elif (this->_translation_s.contains({ts_lang, true})) sub_text += this->getSubKRC(SubType::Translation, ts_lang);
     if (this->_transliteration_s.contains(roma_lang)) sub_text += this->getSubKRC(SubType::Transliteration, roma_lang);
 
-    sub_text += R"(],"version":1})";
-
-    // Base64编码
+    // Base64编码（content 数组内每个 getSubKRC 已是一个完整对象）
     const QByteArray base64 = QString(R"({"content":[%1],"version":1})").arg(sub_text.join(",")).toUtf8().toBase64();
 
     QString creator = "unknow";
