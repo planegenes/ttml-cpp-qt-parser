@@ -42,7 +42,7 @@ QString LyricObject::toLRC(const QString &extra) {
     text.push_back("[00:00.00]");
     for (auto&line: this->_line_s) {
         if (not ext.isEmpty()) {
-            auto time = line.getLineBegin() - last_end > 500 ? last_end : line.getLineBegin();
+            auto time = line.getLineBegin() - last_end > 5000 ? last_end : line.getLineBegin();
             for (auto &ext_line: ext) {
                 text.push_back(QString(R"([%1]%2)")
                     .arg(time.toString(true, true, true))
@@ -58,6 +58,12 @@ QString LyricObject::toLRC(const QString &extra) {
         text.push_back(orig_line);
         if (not sub_line.isEmpty()) ext.append(sub_line);
         last_end = line.getLineEnd();
+    }
+    // 最后一行没有下一行触发输出，使用末行结束时间刷新剩余附加内容。
+    for (const auto &ext_line: ext) {
+        text.push_back(QString(R"([%1]%2)")
+            .arg(last_end.toString(true, true, true))
+            .arg(ext_line));
     }
     text.push_back(QString(R"([%1])").arg(this->_line_s.back().getLineEnd().toString(true, true, true)));
 
